@@ -1,0 +1,21 @@
+{
+  "sample_id": "sample_03_resource_match",
+  "note": "全虚构数据；预计人数刻意超过场地容量，用于验证超员提示与风险预案。",
+  "inputs": {
+    "event_title": "产业链资源对接会（虚构）",
+    "event_type": "资源对接会",
+    "goal": "资源对接",
+    "target_audience": "智能硬件整机厂与零部件供应商，采购或供应链负责人层级",
+    "expected_attendees": 80,
+    "start_at": "2026-12-26T13:30:00",
+    "end_at": "2026-12-26T16:00:00",
+    "venue_name": "厦门示例国际会议中心 B 厅（虚构场地）",
+    "capacity": 70,
+    "speakers": [
+      "吴某某（虚构）",
+      "周某某（虚构）",
+      "郑某某（虚构）"
+    ],
+    "past_stats": "往期 2 场，平均每场达成 18 份对接意向（客户提供，虚构）"
+  }
+}

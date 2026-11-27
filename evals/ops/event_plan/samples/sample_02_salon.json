@@ -1,0 +1,16 @@
+{
+  "sample_id": "sample_02_salon",
+  "note": "全虚构数据；刻意缺省 speakers 与 past_stats，用于验证「待确认」处理。",
+  "inputs": {
+    "event_title": "会员企业品牌沙龙（虚构）",
+    "event_type": "沙龙",
+    "goal": "会员活跃",
+    "target_audience": "消费品牌与本地生活服务企业，市场或品牌负责人层级",
+    "expected_attendees": 55,
+    "start_at": "2026-12-19T19:00:00",
+    "end_at": "2026-12-19T21:00:00",
+    "venue_name": "厦门示例文创园 2 号共享空间（虚构场地）",
+    "capacity": 60,
+    "constraints": "场地由园区提供，活动不设晚宴；宣传渠道限公众号与会员社群"
+  }
+}
