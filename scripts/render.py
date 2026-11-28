@@ -541,7 +541,7 @@ def cmd_render_all() -> int:
     samples = sorted(SAMPLE_DIR.glob("sample_*.json"))
     if not samples:
         raise TemplateError(f"未找到样例：{SAMPLE_DIR}")
-    print(f"[render-all] 模板 {meta['template_id']}，样例 {len(samples)} 组，输出目录 {OUT_DIR.as_posix()}")
+    print(f"[render-all] 模板 {meta['template_id']}，样例 {len(samples)} 组，输出目录 {OUT_DIR.relative_to(ROOT).as_posix()}/")
     for sp in samples:
         t0 = time.perf_counter()
         text, payload = render_sample(sp, meta, body)

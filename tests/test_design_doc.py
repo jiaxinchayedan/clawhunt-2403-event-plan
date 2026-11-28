@@ -103,6 +103,7 @@ def test_deliverables_table_covers_required_artifacts(doc):
         "out/sample_03_resource_match.md",
         "out/sample_04_open_course.md",
         "out/sample_05_online_live.md",
+        "out/render_log.txt",
         "docs/template-design.md",
         "scripts/render.py",
     ]:

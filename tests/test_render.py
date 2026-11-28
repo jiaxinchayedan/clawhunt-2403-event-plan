@@ -269,3 +269,12 @@ def test_online_live_uses_online_materials_and_duties(rendered):
     assert "饮用水" not in text
     assert "场地布置" not in text
     assert "主备推流设备" in text and "本地录制存储" in text
+
+def test_render_log_present():
+    """「一次真实调用输出」必须落盘可查：out/render_log.txt 记录 render-all 的实际输出。"""
+    log = OUT_DIR / "render_log.txt"
+    assert log.exists(), "缺少 out/render_log.txt（真实调用输出）"
+    text = log.read_text(encoding="utf-8")
+    for sample_id in ["sample_01_closed_door", "sample_05_online_live"]:
+        assert sample_id in text
+    assert "完成：5 组渲染结果" in text

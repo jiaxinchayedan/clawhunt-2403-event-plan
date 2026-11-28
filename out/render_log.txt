@@ -1,0 +1,12 @@
+# 本文件由交付仓库自带渲染器真实执行生成（非手写示意）。
+# 执行时间：2026-11-28 10:27:38 (UTC+8)
+# 执行命令：python scripts/render.py render-all
+
+$ python scripts/render.py render-all
+[render-all] 模板 ops.event_plan.v1，样例 5 组，输出目录 out/
+[render-all] sample_01_closed_door      event_type=闭门会    chars=3497  elapsed=10.4ms  → out/sample_01_closed_door.md
+[render-all] sample_02_salon            event_type=沙龙     chars=2716  elapsed=11.0ms  → out/sample_02_salon.md
+[render-all] sample_03_resource_match   event_type=资源对接会  chars=2951  elapsed=9.4ms  → out/sample_03_resource_match.md
+[render-all] sample_04_open_course      event_type=公开课    chars=2578  elapsed=10.4ms  → out/sample_04_open_course.md
+[render-all] sample_05_online_live      event_type=线上直播   chars=2452  elapsed=9.9ms  → out/sample_05_online_live.md
+[render-all] 完成：5 组渲染结果已写入 out/（均为虚构数据）

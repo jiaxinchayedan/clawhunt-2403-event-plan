@@ -126,6 +126,7 @@
 | 模板文件 v1 | `prompts/ops/event_plan/v1.md` |
 | 5 种活动类型条件块说明 | 本文第四节 |
 | 3 组主样例 + 2 组补充样例的渲染结果（覆盖 5 种活动类型） | `out/sample_01_closed_door.md`、`out/sample_02_salon.md`、`out/sample_03_resource_match.md`、`out/sample_04_open_course.md`、`out/sample_05_online_live.md` |
+| 一次真实调用输出 | `out/render_log.txt`（render-all 的实际控制台输出，含执行时间与命令） |
 | 设计说明（本文） | `docs/template-design.md` |
 | 加载器与渲染器 | `scripts/render.py` |
 | 测试 | `tests/test_loader.py`、`tests/test_render.py`、`tests/test_conditional.py`、`tests/test_design_doc.py` |
