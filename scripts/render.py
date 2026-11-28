@@ -35,6 +35,7 @@ SAMPLE_DIR = ROOT / "evals" / "ops" / "event_plan" / "samples"
 OUT_DIR = ROOT / "out"
 
 PENDING = "待确认"
+MAX_TEXT_LEN = 2000
 
 
 class TemplateError(Exception):
@@ -57,6 +58,18 @@ def read_template(path: Path = TEMPLATE_PATH) -> tuple[dict[str, Any], str]:
     return meta, parts[2]
 
 
+def _mdcell(value: Any) -> str:
+    """表格单元格安全化：换行压成空格，竖线转义，避免破坏 Markdown 表格结构。"""
+    text = "" if value is None else str(value)
+    text = text.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+    return text.replace("|", "\\|")
+
+
+def _mdline(value: Any) -> str:
+    """标题等单行位置安全化：所有空白折叠为单个空格。"""
+    return " ".join(("" if value is None else str(value)).split())
+
+
 def _jinja_env() -> jinja2.Environment:
     env = jinja2.Environment(
         trim_blocks=True,
@@ -69,11 +82,13 @@ def _jinja_env() -> jinja2.Environment:
     env.filters["joined"] = (
         lambda v: "、".join(str(x) for x in v) if isinstance(v, (list, tuple)) else v
     )
+    env.filters["mdcell"] = _mdcell
+    env.filters["mdline"] = _mdline
     return env
 
 
-def validate(meta: dict[str, Any], body: str) -> dict[str, Any]:
-    """加载器校验。任何一项不过即抛 TemplateError，并汇总全部问题。"""
+def validate(meta: dict[str, Any], body: str, strict: bool = True) -> dict[str, Any]:
+    """加载器校验。strict=True 时任何一项不过即抛 TemplateError；strict=False 时返回报告。"""
     errors: list[str] = []
 
     business = meta.get("variables") or []
@@ -147,10 +162,7 @@ def validate(meta: dict[str, Any], body: str) -> dict[str, Any]:
     if len(set(seen_types)) != len(seen_types):
         errors.append("同一活动类型存在多份议程蓝图")
 
-    if errors:
-        raise TemplateError("加载器校验失败：\n- " + "\n- ".join(errors))
-
-    return {
+    report = {
         "template_id": meta.get("template_id"),
         "feature_code": meta.get("feature_code"),
         "schema_id": meta.get("schema_id"),
@@ -159,9 +171,14 @@ def validate(meta: dict[str, Any], body: str) -> dict[str, Any]:
         "system_vars": [v["name"] for v in system],
         "used_vars": sorted(used),
         "undeclared": undeclared,
+        "unused": unused,
         "blueprints": {bp["event_type"]: len(bp["blocks"]) for bp in blueprints},
         "role_vocabulary": vocab,
+        "errors": errors,
     }
+    if strict and errors:
+        raise TemplateError("加载器校验失败：\n- " + "\n- ".join(errors))
+    return report
 
 
 # --------------------------------------------------------------------------- #
@@ -172,8 +189,11 @@ def _is_missing(value: Any) -> bool:
         return True
     if isinstance(value, str) and not value.strip():
         return True
-    if isinstance(value, (list, tuple, dict)) and len(value) == 0:
-        return True
+    if isinstance(value, (list, tuple)):
+        # 空列表，或元素全为空白的列表（如 [""]）都视为缺失，避免概览写「待确认」而清单说「均已提供」
+        return all(_is_missing(item) for item in value)
+    if isinstance(value, dict):
+        return len(value) == 0
     return False
 
 
@@ -188,6 +208,8 @@ def _require_int(name: str, value: Any) -> int:
 def _parse_dt(name: str, value: Any) -> datetime:
     if not isinstance(value, str):
         raise TemplateError(f"变量 {name} 必须是 ISO 8601 字符串，例如 2026-12-05T14:00:00")
+    if len(value.strip()) <= 10:
+        raise TemplateError(f"变量 {name} 必须包含时分（示例 2026-12-05T14:00:00）")
     try:
         return datetime.fromisoformat(value)
     except ValueError as exc:
@@ -309,8 +331,18 @@ def build_context(meta: dict[str, Any], inputs: dict[str, Any]) -> dict[str, Any
             continue
         if v["type"] == "integer":
             ctx[name] = _require_int(name, value)
-        elif v["type"] == "list" and not isinstance(value, (list, tuple)):
-            raise TemplateError(f"变量 {name} 必须是列表，实际为 {type(value).__name__}")
+        elif v["type"] == "list":
+            if not isinstance(value, (list, tuple)):
+                raise TemplateError(f"变量 {name} 必须是列表，实际为 {type(value).__name__}")
+            for idx, item in enumerate(value, 1):
+                if not isinstance(item, str) or not item.strip():
+                    raise TemplateError(f"变量 {name} 第 {idx} 项必须是非空字符串，实际为 {item!r}")
+            ctx[name] = [item.strip() for item in value]
+        elif v["type"] == "string":
+            if not isinstance(value, str):
+                raise TemplateError(f"变量 {name} 必须是字符串，实际为 {type(value).__name__}")
+            if len(value) > MAX_TEXT_LEN:
+                raise TemplateError(f"变量 {name} 超过 {MAX_TEXT_LEN} 字上限（实际 {len(value)} 字）")
         elif v["type"] == "enum":
             allowed = meta[v["enum_ref"]]
             if value not in allowed:
@@ -321,6 +353,14 @@ def build_context(meta: dict[str, Any], inputs: dict[str, Any]) -> dict[str, Any
     event_type = ctx["event_type"]
     start_at = _parse_dt("start_at", ctx["start_at"])
     end_at = _parse_dt("end_at", ctx["end_at"])
+    if (start_at.tzinfo is None) != (end_at.tzinfo is None):
+        raise TemplateError(
+            "start_at 与 end_at 的时区写法必须一致：要么都带时区偏移（如 +08:00），要么都不带"
+        )
+    if start_at.tzinfo is not None:
+        end_at = end_at.astimezone(start_at.tzinfo)
+    ctx["start_at"] = start_at.isoformat()
+    ctx["end_at"] = end_at.isoformat()
     attendees = ctx["expected_attendees"]
     capacity = ctx["capacity"]
 
@@ -442,6 +482,9 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_render_all()
     except TemplateError as exc:
         print(f"[error] {exc}", file=sys.stderr)
+        return 2
+    except Exception as exc:  # 兜底：命令行不能把 Python 栈丢给复核人
+        print(f"[error] 未预期异常：{type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
 
 

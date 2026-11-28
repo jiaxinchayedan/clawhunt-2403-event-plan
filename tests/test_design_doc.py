@@ -105,3 +105,19 @@ def test_deliverables_table_covers_required_artifacts(doc):
         "scripts/render.py",
     ]:
         assert artifact in section, artifact
+
+
+def test_every_mentioned_test_exists():
+    """防「文档编测试名」：README 与设计说明里提到的每个 test_xxx 都必须真实存在。"""
+    docs = [ROOT / "README.md", ROOT / "docs" / "template-design.md"]
+    mentioned: set[str] = set()
+    for path in docs:
+        mentioned |= set(re.findall(r"test_[a-z0-9_]+", path.read_text(encoding="utf-8")))
+
+    actual: set[str] = set()
+    for path in (ROOT / "tests").glob("test_*.py"):
+        actual |= set(re.findall(r"^def (test_[a-z0-9_]+)", path.read_text(encoding="utf-8"), re.M))
+
+    file_stems = {path.stem for path in (ROOT / "tests").glob("*.py")}
+    missing = mentioned - actual - file_stems
+    assert not missing, f"文档引用了不存在的测试：{sorted(missing)}"

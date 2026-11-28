@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""加载器校验：变量声明、角色词表、蓝图时长、失败路径。"""
+"""加载器校验：变量声明、角色词表、蓝图时长、类型与时间校验、失败路径。"""
 
 import copy
 import json
@@ -12,57 +12,52 @@ import render
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "evals" / "ops" / "event_plan" / "samples" / "sample_01_closed_door.json"
 
-
-@pytest.fixture(scope="module")
-def meta_body():
-    return render.read_template()
+META, BODY = render.read_template()
+REQUIRED = [v["name"] for v in META["variables"] if v["required"]]
+OPTIONAL = [v["name"] for v in META["variables"] if not v["required"]]
 
 
 def _inputs():
     return json.loads(SAMPLE.read_text(encoding="utf-8"))["inputs"]
 
 
-def test_no_undeclared_vars(meta_body):
+def test_no_undeclared_vars():
     """验收标准 1：模板通过加载器校验，未声明变量为 0。"""
-    meta, body = meta_body
-    report = render.validate(meta, body)
+    report = render.validate(META, BODY, strict=False)
+    assert report["errors"] == []
     assert report["undeclared"] == []
     assert len(report["business_vars"]) == 12
     assert len(report["system_vars"]) == 7
     assert len(report["used_vars"]) == 19
 
 
-def test_declared_vars_all_used(meta_body):
+def test_declared_vars_all_used():
     """反向校验：12 个业务变量必须全部出现在正文里，避免声明了却没用。"""
-    meta, body = meta_body
-    report = render.validate(meta, body)
+    report = render.validate(META, BODY, strict=False)
+    assert report["unused"] == []
     assert set(report["business_vars"]) <= set(report["used_vars"])
 
 
-def test_required_vars_have_no_default(meta_body):
-    meta, _ = meta_body
-    for var in meta["variables"]:
+def test_required_vars_have_no_default():
+    for var in META["variables"]:
         if var["required"]:
             assert var["default"] is None, var["name"]
         else:
             assert "default" in var, var["name"]
 
 
-def test_every_variable_has_source_and_missing(meta_body):
-    meta, _ = meta_body
-    for var in meta["variables"]:
+def test_every_variable_has_source_and_missing():
+    for var in META["variables"]:
         assert var["source"].strip(), var["name"]
         assert var["missing"].strip(), var["name"]
 
 
-def test_role_vocabulary_has_five_roles(meta_body):
-    meta, _ = meta_body
-    assert meta["role_vocabulary"] == ["主持", "签到", "嘉宾对接", "宣传", "场务"]
+def test_role_vocabulary_has_five_roles():
+    assert META["role_vocabulary"] == ["主持", "签到", "嘉宾对接", "宣传", "场务"]
 
 
-def test_blueprints_cover_all_five_types(meta_body):
-    meta, body = meta_body
-    report = render.validate(meta, body)
+def test_blueprints_cover_all_five_types():
+    report = render.validate(META, BODY, strict=False)
     assert report["blueprints"] == {
         "闭门会": 12,
         "沙龙": 8,
@@ -72,61 +67,159 @@ def test_blueprints_cover_all_five_types(meta_body):
     }
 
 
-def test_missing_required_variable_raises_with_name(meta_body):
-    meta, body = meta_body
+@pytest.mark.parametrize("name", REQUIRED)
+def test_each_required_variable_missing_raises(name):
+    """8 个必填变量逐个验证：缺失即渲染失败，且错误消息必须报出变量名。"""
     inputs = _inputs()
-    inputs.pop("event_title")
+    inputs.pop(name)
     with pytest.raises(render.TemplateError) as exc:
-        render.render_one(meta, body, inputs)
-    assert "event_title" in str(exc.value)
+        render.render_one(META, BODY, inputs)
+    assert name in str(exc.value)
 
 
-def test_invalid_event_type_lists_allowed_values(meta_body):
-    meta, body = meta_body
+@pytest.mark.parametrize("name", OPTIONAL)
+def test_each_optional_variable_missing_marked_pending(name):
+    """4 个可选变量逐个验证：缺失写「待确认」，并出现在待确认清单里。"""
+    inputs = _inputs()
+    inputs.pop(name)
+    text = render.render_one(META, BODY, inputs)
+    assert "待确认" in text
+    assert f"- `{name}`" in text, f"{name} 未出现在待确认清单"
+
+
+def test_blank_list_treated_as_missing():
+    """防漏标：speakers=[""] 必须同时写「待确认」并进入待确认清单。"""
+    inputs = _inputs()
+    inputs["speakers"] = [""]
+    text = render.render_one(META, BODY, inputs)
+    assert "| 嘉宾 | 待确认 |" in text
+    assert "- `speakers`" in text
+
+
+def test_invalid_event_type_lists_allowed_values():
     inputs = _inputs()
     inputs["event_type"] = "论坛"
     with pytest.raises(render.TemplateError) as exc:
-        render.render_one(meta, body, inputs)
+        render.render_one(META, BODY, inputs)
     message = str(exc.value)
     assert "论坛" in message
     for allowed in ["闭门会", "沙龙", "公开课", "资源对接会", "线上直播"]:
         assert allowed in message
 
 
-def test_duration_not_multiple_of_15_raises(meta_body):
-    meta, body = meta_body
+def test_duration_not_multiple_of_15_raises():
     inputs = _inputs()
     inputs["end_at"] = "2026-12-12T17:10:00"
     with pytest.raises(render.TemplateError) as exc:
-        render.render_one(meta, body, inputs)
+        render.render_one(META, BODY, inputs)
     assert "15 分钟" in str(exc.value)
 
 
-def test_blueprint_length_mismatch_raises(meta_body):
+def test_blueprint_length_mismatch_raises():
     """蓝图 12 段（180 分钟）遇到 165 分钟的活动时长必须失败，而不是静默截断。"""
-    meta, body = meta_body
     inputs = _inputs()
     inputs["end_at"] = "2026-12-12T16:45:00"
     with pytest.raises(render.TemplateError) as exc:
-        render.render_one(meta, body, inputs)
+        render.render_one(META, BODY, inputs)
     message = str(exc.value)
     assert "12 段" in message and "165" in message
 
 
-def test_undeclared_variable_detected(meta_body):
-    """防假阴性：正文塞入一个未声明变量，加载器必须报出来。"""
-    meta, body = meta_body
+def test_end_before_start_raises():
+    inputs = _inputs()
+    inputs["start_at"] = "2026-12-12T17:00:00"
+    inputs["end_at"] = "2026-12-12T14:00:00"
     with pytest.raises(render.TemplateError) as exc:
-        render.validate(meta, body + "\n{{ phantom_var }}\n")
-    assert "phantom_var" in str(exc.value)
+        render.render_one(META, BODY, inputs)
+    assert "结束时间必须晚于开始时间" in str(exc.value)
 
 
-def test_role_vocabulary_rejects_person_name(meta_body):
+def test_date_only_raises():
+    inputs = _inputs()
+    inputs["start_at"] = "2026-12-12"
+    with pytest.raises(render.TemplateError) as exc:
+        render.render_one(META, BODY, inputs)
+    assert "必须包含时分" in str(exc.value)
+
+
+def test_mixed_timezone_raises_readable_error():
+    """时区写法混用（aware + naive）必须给可读错误，不能抛 Python traceback。"""
+    inputs = _inputs()
+    inputs["start_at"] = "2026-12-12T14:00:00+08:00"
+    inputs["end_at"] = "2026-12-12T17:00:00"
+    with pytest.raises(render.TemplateError) as exc:
+        render.render_one(META, BODY, inputs)
+    assert "时区写法必须一致" in str(exc.value)
+
+
+def test_aware_timezone_renders_in_start_offset():
+    inputs = _inputs()
+    inputs["start_at"] = "2026-12-12T14:00:00+08:00"
+    inputs["end_at"] = "2026-12-12T09:00:00+00:00"
+    text = render.render_one(META, BODY, inputs)
+    assert "共 180 分钟（12 个 15 分钟时段）" in text
+    assert "17:00:00+08:00" in text  # end_at 归一到 start_at 的时区
+
+
+@pytest.mark.parametrize("value", [True, False, "80", 3.5, 0, -5, [80]])
+def test_integer_type_rejects_non_positive_int(value):
+    inputs = _inputs()
+    inputs["expected_attendees"] = value
+    with pytest.raises(render.TemplateError):
+        render.render_one(META, BODY, inputs)
+
+
+def test_string_type_requires_str():
+    inputs = _inputs()
+    inputs["venue_name"] = 12345
+    with pytest.raises(render.TemplateError) as exc:
+        render.render_one(META, BODY, inputs)
+    assert "必须是字符串" in str(exc.value)
+
+
+def test_string_length_limit():
+    inputs = _inputs()
+    inputs["event_title"] = "长" * (render.MAX_TEXT_LEN + 1)
+    with pytest.raises(render.TemplateError) as exc:
+        render.render_one(META, BODY, inputs)
+    assert "上限" in str(exc.value)
+
+
+def test_list_items_must_be_non_empty_strings():
+    inputs = _inputs()
+    inputs["speakers"] = [{"name": "林某某"}]
+    with pytest.raises(render.TemplateError) as exc:
+        render.render_one(META, BODY, inputs)
+    assert "非空字符串" in str(exc.value)
+
+
+def test_undeclared_variable_detected():
+    """防假阴性：正文塞入一个未声明变量，加载器必须报出来（strict=False 收进 errors）。"""
+    report = render.validate(META, BODY + "\n{{ phantom_var }}\n", strict=False)
+    assert any("phantom_var" in e for e in report["errors"])
+    assert "phantom_var" in report["undeclared"]
+
+
+def test_unused_declared_variable_detected():
+    """防假阴性：把正文里的 past_stats 引用删掉，反向校验必须报出来。"""
+    broken = BODY.replace("{{ past_stats | shown | mdcell }}", "客户未提供")
+    report = render.validate(META, broken, strict=False)
+    assert "past_stats" in report["unused"]
+    assert any("past_stats" in e for e in report["errors"])
+
+
+def test_role_vocabulary_rejects_person_name():
     """防假阴性：蓝图里把角色写成人名，加载器必须拒绝。"""
-    meta, body = meta_body
-    bad = copy.deepcopy(meta)
+    bad = copy.deepcopy(META)
     bad["agenda_blueprints"][0]["blocks"][0]["role"] = "张三"
+    report = render.validate(bad, BODY, strict=False)
+    assert any("张三" in e for e in report["errors"])
+    assert any("角色词表" in e for e in report["errors"])
+
+
+def test_strict_mode_raises():
+    bad = copy.deepcopy(META)
+    bad["slot_minutes"] = 30
     with pytest.raises(render.TemplateError) as exc:
-        render.validate(bad, body)
-    assert "张三" in str(exc.value)
-    assert "角色词表" in str(exc.value)
+        render.validate(bad, BODY)
+    assert "slot_minutes" in str(exc.value)

@@ -84,6 +84,31 @@ def test_all_five_types_activate_their_own_block(template):
             assert other_marker not in text, f"{event_type} 渲染结果混入了 {other} 的条件块"
 
 
+def test_salon_input_word_does_not_create_secret_chapter(template):
+    """结构判定：客户原文里出现「保密」不等于模板注入了保密章节。"""
+    inputs = json.loads((SAMPLE_DIR / "sample_02_salon.json").read_text(encoding="utf-8"))["inputs"]
+    inputs["constraints"] = inputs["constraints"] + "；本次活动不涉及保密内容"
+    text = _render(template, inputs)
+    assert "保密" in text  # 客户原文原样引用
+    assert "## 二、本类型侧重点：保密与名单审核" not in text
+    assert "## 八、保密与名单审核" not in text
+    assert "名单审核" not in text
+
+
+def test_each_type_agenda_matches_blueprint_length(template):
+    """5 种类型各自的议程行数必须等于蓝图段数（15 分钟粒度）。"""
+    for event_type, expected_rows in {"闭门会": 12, "沙龙": 8, "公开课": 6,
+                                      "资源对接会": 10, "线上直播": 4}.items():
+        inputs = _base_inputs()
+        inputs["event_type"] = event_type
+        head, tail = DURATIONS[event_type]
+        inputs["start_at"] = f"2026-12-12T{head}"
+        inputs["end_at"] = f"2026-12-12T{tail}"
+        text = _render(template, inputs)
+        rows = [l for l in text.splitlines() if l.startswith("| ") and "–" in l and "T+" in l]
+        assert len(rows) == expected_rows, f"{event_type} 议程行数 {len(rows)} ≠ {expected_rows}"
+
+
 def test_closed_door_has_dedicated_chapter(template):
     inputs = _base_inputs()
     text = _render(template, inputs)
@@ -105,3 +130,9 @@ def test_closed_door_list_review_rules(template):
     text = _render(template, inputs)
     for phrase in ["名单先行", "保密要求", "签到核验", "不录音、不录像、不直播"]:
         assert phrase in text, phrase
+
+def test_closed_door_materials_include_required_items(template):
+    """闭门会物料必须含名单核验清单与不拍摄提示牌（此前删掉也不会报错）。"""
+    text = _render(template, _base_inputs())
+    assert "| 名单核验清单 | 1 份 | 签到 |" in text
+    assert "| 不拍摄提示牌 | 28 份 | 场务 |" in text

@@ -78,13 +78,14 @@
 | 客户要求 | 实现方式 | 对应测试 |
 |---|---|---|
 | 议程以 15 分钟为粒度，每环节写目的与形式 | 议程蓝图按 15 分钟时段编写；段数 × 15 必须等于活动时长，否则渲染失败；表格逐时段输出「时间 / 偏移 / 环节 / 目的 / 形式 / 负责角色」 | `test_agenda_is_15_minute_granularity` |
-| 分工只写角色，不写真实人名 | 角色词表固定为主持 / 签到 / 嘉宾对接 / 宣传 / 场务，加载器校验蓝图中的角色全部落在词表内；分工表无姓名列 | `test_roles_only_from_vocabulary` |
-| 物料只列名称、数量、负责角色，不含价格与合计 | 物料表仅三列；正文两处固定写入「不含价格」「不计算金额」 | `test_price_constraints_present` |
+| 分工只写角色，不写真实人名 | 角色词表固定为主持 / 签到 / 嘉宾对接 / 宣传 / 场务，加载器校验蓝图中的角色全部落在词表内；分工表无姓名列；议程的环节/目的/形式也做人名扫描 | `test_roles_only_from_vocabulary`、`test_no_person_names_in_agenda` |
+| 物料只列名称、数量、负责角色，不含价格与合计 | 物料表仅三列；正文两处固定写入「不含价格」「不计算金额」；议程/分工/物料/宣传/风险五类表格统一做金额正则扫描 | `test_price_constraints_present`、`test_no_money_in_generated_tables` |
 | 宣传节奏覆盖 T-14 到 T+1 | 固定 6 个节点表：T-14 / T-7 / T-3 / T-1 / T / T+1 | `test_promo_cadence_covers_t14_to_t1` |
 | 风险预案至少 3 条（嘉宾迟到、报名不足、超员） | 3 条通用风险 + 按类型追加 1–2 条 | `test_risk_plan_min_three` |
 | 输入缺失写「待确认」 | 可选变量统一走 `shown` 过滤器；缺失项进入待确认清单 | `test_pending_fields_marked` |
 | 不编造嘉宾、合作机构、历史数据 | 无任何默认人名 / 机构 / 数字；缺失即「待确认」 | `test_no_invented_entities` |
 | 输出进复核队列，不得直接对外发送 | 正文首屏提示 + 末节声明 + front matter `review_queue: true` | `test_review_queue_banner` |
+| 客户输入不得破坏 Markdown 结构 | 表格单元格统一走 `mdcell` 过滤器（换行压空格、竖线转义），标题走 `mdline` 过滤器 | `test_markdown_injection_neutralized` |
 
 ---
 
@@ -109,6 +110,10 @@
 | 议程蓝图段数与时长不一致 | 渲染失败，给出「蓝图 X 段 × 15 = Y 分钟 ≠ 时长 Z 分钟」 | 通过（退出码 2） |
 | 正文插入未声明变量 `{{ phantom_var }}` | 加载器校验失败并指出变量名 | 通过（`test_undeclared_variable_detected`） |
 | 蓝图角色写成「张三」 | 加载器校验失败并指出角色不合规 | 通过（`test_role_vocabulary_rejects_person_name`） |
+| `start_at` 带时区、`end_at` 不带（混用） | 渲染失败并提示「时区写法必须一致」，不抛 Python 栈 | 通过（`test_mixed_timezone_raises_readable_error`） |
+| 时间只写到日期（无时分） | 渲染失败并提示必须包含时分 | 通过（`test_date_only_raises`） |
+| `speakers=[""]` | 视为缺失：概览写「待确认」且进入待确认清单 | 通过（`test_blank_list_treated_as_missing`） |
+| 输入含竖线或换行（试图破坏表格/伪造章节） | 表格单元格转义、换行压平，输出结构不被破坏 | 通过（`test_markdown_injection_neutralized`） |
 
 ---
 
