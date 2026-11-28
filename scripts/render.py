@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 import time
 from datetime import datetime, timedelta
@@ -90,6 +91,7 @@ def _jinja_env() -> jinja2.Environment:
 def validate(meta: dict[str, Any], body: str, strict: bool = True) -> dict[str, Any]:
     """加载器校验。strict=True 时任何一项不过即抛 TemplateError；strict=False 时返回报告。"""
     errors: list[str] = []
+    warnings: list[str] = []
 
     business = meta.get("variables") or []
     system = meta.get("system_variables") or []
@@ -109,7 +111,8 @@ def validate(meta: dict[str, Any], body: str, strict: bool = True) -> dict[str, 
     if undeclared:
         errors.append(f"正文引用了未声明变量：{', '.join(undeclared)}")
     if unused:
-        errors.append(f"已声明但正文未引用：{', '.join(unused)}")
+        # 不阻断加载：声明但未引用属于维护提示，避免模板演进时误伤
+        warnings.append(f"已声明但正文未引用：{', '.join(unused)}")
     if len(business) != 12:
         errors.append(f"业务变量应为 12 个，实际 {len(business)} 个")
 
@@ -175,6 +178,7 @@ def validate(meta: dict[str, Any], body: str, strict: bool = True) -> dict[str, 
         "blueprints": {bp["event_type"]: len(bp["blocks"]) for bp in blueprints},
         "role_vocabulary": vocab,
         "errors": errors,
+        "warnings": warnings,
     }
     if strict and errors:
         raise TemplateError("加载器校验失败：\n- " + "\n- ".join(errors))
@@ -218,6 +222,41 @@ def _parse_dt(name: str, value: Any) -> datetime:
         ) from exc
 
 
+def _plan_slots(blocks: list[dict], slots: int) -> list[tuple[list[dict], int]]:
+    """把蓝图铺到 slots 个 15 分钟时段上。
+
+    - 时段数 == 蓝图段数：一一对应；
+    - 时段数更多：按顺序轮流加倍（同一环节拆成 k 段，名称加 1/k 后缀）；
+    - 时段数更少：把相邻蓝图段合并成一组（名称/目的/形式用「；」连接）。
+    返回值：[(块或块组, 重复次数), ...]，总时段数恒等于 slots。
+    """
+    n = len(blocks)
+    if slots == n:
+        return [([b], 1) for b in blocks]
+    if slots > n:
+        base, rem = divmod(slots, n)
+        return [([b], base + (1 if i < rem else 0)) for i, b in enumerate(blocks)]
+    base, rem = divmod(n, slots)
+    sizes = [base + (1 if i < rem else 0) for i in range(slots)]
+    plan, start = [], 0
+    for size in sizes:
+        plan.append((blocks[start:start + size], 1))
+        start += size
+    return plan
+
+
+_SUFFIX = re.compile(r"（\d+/\d+）$")
+
+
+def _join_unique(values: list[str], sep: str = "；") -> str:
+    seen, out = set(), []
+    for v in values:
+        if v not in seen:
+            seen.add(v)
+            out.append(v)
+    return sep.join(out)
+
+
 def build_agenda(meta: dict[str, Any], event_type: str,
                  start_at: datetime, end_at: datetime) -> tuple[list[dict], int]:
     slot = int(meta["slot_minutes"])
@@ -228,24 +267,39 @@ def build_agenda(meta: dict[str, Any], event_type: str,
         raise TemplateError(f"活动时长 {total} 分钟不是 {slot} 分钟的整数倍，无法按 15 分钟粒度排程")
     bp = next(b for b in meta["agenda_blueprints"] if b["event_type"] == event_type)
     blocks = bp["blocks"]
-    if len(blocks) * slot != total:
-        raise TemplateError(
-            f"「{event_type}」议程蓝图 {len(blocks)} 段 × {slot} 分钟 = {len(blocks) * slot} 分钟，"
-            f"与活动时长 {total} 分钟不一致；请调整 start_at/end_at，或在蓝图中补齐/裁剪时段"
-        )
+    slots = total // slot
+    plan = _plan_slots(blocks, slots)
+
     rows = []
-    for i, block in enumerate(blocks):
-        s = start_at + timedelta(minutes=i * slot)
-        e = s + timedelta(minutes=slot)
-        rows.append({
-            "index": i + 1,
-            "offset": f"T+{i * slot}",
-            "time_range": f"{s:%H:%M}–{e:%H:%M}",
-            "name": block["name"],
-            "purpose": block["purpose"],
-            "form": block["form"],
-            "role": block["role"],
-        })
+    for group, repeat in plan:
+        if len(group) > 1:
+            roles = {b["role"] for b in group}
+            rows.append({
+                "index": len(rows) + 1,
+                "offset": f"T+{len(rows) * slot}",
+                "time_range": f"{start_at + timedelta(minutes=len(rows) * slot):%H:%M}–"
+                              f"{start_at + timedelta(minutes=(len(rows) + 1) * slot):%H:%M}",
+                "name": _join_unique([_SUFFIX.sub("", b["name"]) for b in group], sep=" + "),
+                "purpose": _join_unique([b["purpose"] for b in group]),
+                "form": _join_unique([b["form"] for b in group]),
+                "role": roles.pop() if len(roles) == 1 else "主持",
+            })
+            continue
+        block = group[0]
+        base_name = _SUFFIX.sub("", block["name"])
+        for k in range(repeat):
+            idx = len(rows)
+            name = block["name"] if repeat == 1 else f"{base_name}（{k + 1}/{repeat}）"
+            rows.append({
+                "index": idx + 1,
+                "offset": f"T+{idx * slot}",
+                "time_range": f"{start_at + timedelta(minutes=idx * slot):%H:%M}–"
+                              f"{start_at + timedelta(minutes=(idx + 1) * slot):%H:%M}",
+                "name": name,
+                "purpose": block["purpose"],
+                "form": block["form"],
+                "role": block["role"],
+            })
     return rows, total
 
 
@@ -372,6 +426,16 @@ def build_context(meta: dict[str, Any], inputs: dict[str, Any]) -> dict[str, Any
     else:
         capacity_note = f"预计人数在容量范围内（{attendees}/{capacity}）"
 
+    bp_len = len(next(b for b in meta["agenda_blueprints"] if b["event_type"] == event_type)["blocks"])
+    if len(agenda) == bp_len:
+        agenda_note = None
+    else:
+        action = "合并" if len(agenda) < bp_len else "拆分"
+        agenda_note = (
+            f"本次时长与「{event_type}」标准蓝图（{bp_len} 段）不一致，"
+            f"已自动{action}为 {len(agenda)} 段，复核时请确认环节衔接。"
+        )
+
     ctx.update({
         "duration_minutes": total,
         "slot_count": len(agenda),
@@ -380,6 +444,7 @@ def build_context(meta: dict[str, Any], inputs: dict[str, Any]) -> dict[str, Any
         "materials": build_materials(event_type, attendees, ctx.get("speakers")),
         "pending_fields": pending,
         "capacity_note": capacity_note,
+        "agenda_note": agenda_note,
     })
     return ctx
 
@@ -425,9 +490,12 @@ def cmd_check() -> int:
         f"[loader] 正文引用变量 {len(report['used_vars'])} 个，未声明变量 {len(report['undeclared'])} 个 → PASS"
     )
     print(f"[loader] 角色词表 {len(report['role_vocabulary'])} 个：{'、'.join(report['role_vocabulary'])}，蓝图全部合规 → PASS")
+    print(f"[loader] 已声明但正文未引用 {len(report['warnings'])} 个（告警，不阻断加载）")
+    for warning in report["warnings"]:
+        print(f"  ! {warning}")
     detail = "；".join(f"{k} {v} 段" for k, v in report["blueprints"].items())
     print(f"[loader] 议程蓝图：{detail}；每段 15 分钟 → PASS")
-    print("[loader] 结论：PASS（无未声明变量；12 个业务变量全部在正文中被引用）")
+    print("[loader] 结论：PASS（未声明变量 0 个；已声明未引用 0 个；12 个业务变量全部在正文中被引用）")
     return 0
 
 

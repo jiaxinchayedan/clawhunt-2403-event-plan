@@ -25,16 +25,18 @@ def test_no_undeclared_vars():
     """验收标准 1：模板通过加载器校验，未声明变量为 0。"""
     report = render.validate(META, BODY, strict=False)
     assert report["errors"] == []
+    assert report["warnings"] == []
     assert report["undeclared"] == []
     assert len(report["business_vars"]) == 12
-    assert len(report["system_vars"]) == 7
-    assert len(report["used_vars"]) == 19
+    assert len(report["system_vars"]) == 8
+    assert len(report["used_vars"]) == 20
 
 
 def test_declared_vars_all_used():
     """反向校验：12 个业务变量必须全部出现在正文里，避免声明了却没用。"""
     report = render.validate(META, BODY, strict=False)
     assert report["unused"] == []
+    assert report["warnings"] == []
     assert set(report["business_vars"]) <= set(report["used_vars"])
 
 
@@ -115,14 +117,24 @@ def test_duration_not_multiple_of_15_raises():
     assert "15 分钟" in str(exc.value)
 
 
-def test_blueprint_length_mismatch_raises():
-    """蓝图 12 段（180 分钟）遇到 165 分钟的活动时长必须失败，而不是静默截断。"""
+def test_agenda_adapts_to_shorter_duration():
+    """蓝图 12 段遇到 105 分钟（7 个时段）时合并相邻环节，而不是拒绝渲染。"""
     inputs = _inputs()
-    inputs["end_at"] = "2026-12-12T16:45:00"
-    with pytest.raises(render.TemplateError) as exc:
-        render.render_one(META, BODY, inputs)
-    message = str(exc.value)
-    assert "12 段" in message and "165" in message
+    inputs["end_at"] = "2026-12-12T15:45:00"
+    text = render.render_one(META, BODY, inputs)
+    rows = [l for l in text.splitlines() if l.startswith("| ") and "T+" in l and "–" in l]
+    assert len(rows) == 7
+    assert " + " in "\n".join(rows)  # 合并后的环节名
+
+
+def test_agenda_adapts_to_longer_duration():
+    """蓝图 12 段遇到 240 分钟（16 个时段）时拆分环节，名称带 1/2、2/2 后缀。"""
+    inputs = _inputs()
+    inputs["end_at"] = "2026-12-12T18:00:00"
+    text = render.render_one(META, BODY, inputs)
+    rows = [l for l in text.splitlines() if l.startswith("| ") and "T+" in l and "–" in l]
+    assert len(rows) == 16
+    assert "（1/2）" in "\n".join(rows) and "（2/2）" in "\n".join(rows)
 
 
 def test_end_before_start_raises():
@@ -200,12 +212,13 @@ def test_undeclared_variable_detected():
     assert "phantom_var" in report["undeclared"]
 
 
-def test_unused_declared_variable_detected():
-    """防假阴性：把正文里的 past_stats 引用删掉，反向校验必须报出来。"""
+def test_unused_declared_variable_warned_not_fatal():
+    """已声明未引用只告警、不阻断加载（模板演进时不误伤）；但必须能被报出来。"""
     broken = BODY.replace("{{ past_stats | shown | mdcell }}", "客户未提供")
     report = render.validate(META, broken, strict=False)
     assert "past_stats" in report["unused"]
-    assert any("past_stats" in e for e in report["errors"])
+    assert report["errors"] == []
+    assert any("past_stats" in w for w in report["warnings"])
 
 
 def test_role_vocabulary_rejects_person_name():
