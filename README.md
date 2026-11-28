@@ -61,7 +61,7 @@ python scripts/render.py render --sample evals/ops/event_plan/samples/sample_02_
 |---|---|---|---|---|
 | 1 | 模板通过加载器校验（无未声明变量，附运行输出） | 第二节「验证记录 1」：正文引用变量 19 个、**未声明变量 0 个**、12 个业务变量全部被引用 | `python scripts/render.py check` | `test_no_undeclared_vars`、`test_declared_vars_all_used` |
 | 2 | 3 组渲染结果中均出现「不含价格」「不计算金额」的约束语句 | 三份 out 都含固定句式：`物料只列名称、数量与负责角色：**不含价格**；AI **不计算金额**` 与 `本方案**不含价格**，也**不计算金额**`，各出现「不含价格」3 次、「不计算金额」2 次 | `grep -c "不含价格" out/*.md` | `test_price_constraints_present`、`test_no_money_in_generated_tables` |
-| 3 | 闭门会类型渲染结果包含保密与名单审核要求，沙龙类型不包含（文件比对） | 闭门会独有 12 行非表格文本（含独立章节「保密与名单审核」与「名单先行 / 保密要求 / 签到核验」三条要求）；沙龙独有 11 行为破冰内容，`保密`、`名单审核` 出现次数均为 0 | 见「验证记录 3」的差异集合输出 | `test_closed_door_vs_salon_diff` |
+| 3 | 闭门会类型渲染结果包含保密与名单审核要求，沙龙类型不包含（文件比对） | 闭门会独有 12 行非表格文本（含独立章节「保密与名单审核」与「名单先行 / 保密要求 / 签到核验」三条要求）；沙龙独有 11 行中 5 行为破冰内容、其余为章节编号与待确认清单差异，`保密`、`名单审核` 出现次数均为 0 | 见「验证记录 3」的差异集合输出 | `test_closed_door_vs_salon_diff` |
 | 4 | 设计说明列出每个输入变量的来源与缺失时的处理方式 | `docs/template-design.md` 第二节 12 行表：12 个变量全覆盖，必填行写「渲染失败」，可选行写「待确认」 | `python -m pytest tests/test_design_doc.py -v` | `test_every_variable_documented`、`test_required_and_optional_missing_policy_documented` |
 
 > 交付物对照：**5 种活动类型的条件块说明 = `docs/template-design.md` 第四节**（触发条件 / 注入内容 / 五类差异对照表）；设计说明 = 同文件全文。
