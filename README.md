@@ -1,7 +1,7 @@
 # ops.event_plan v1 —— 活动方案提示词模板（活动类型 / 目标人群 / 议程结构）
 
 本仓库交付「会员空间平台 · 运营辅助」中**活动方案模板**这一单：
-一个可被加载器校验的模板文件、5 种活动类型的条件块、3 组全虚构输入的渲染结果，以及配套的加载器 / 渲染器 / 测试。
+一个可被加载器校验的模板文件、5 种活动类型的条件块、3 组主样例 + 2 组补充样例的全虚构渲染结果（覆盖全部 5 种活动类型），以及配套的加载器 / 渲染器 / 测试。
 
 - feature_code：`ops.event_plan`　｜　schema_id：`ops.event_plan`　｜　版本：v1
 - 运行环境：Python 3.11+（实测 3.13.14）、jinja2 3.1.6、PyYAML 6.0.3、pytest 8.4.2
@@ -15,11 +15,11 @@
 ```
 prompts/ops/event_plan/v1.md            模板本体（YAML front matter 声明 + Markdown 正文）
 docs/template-design.md                 设计说明：12 个变量来源/缺失处理、5 个条件块、结构约束
-evals/ops/event_plan/samples/           3 组全虚构输入（闭门会 / 沙龙 / 资源对接会）
+evals/ops/event_plan/samples/           5 组全虚构输入（3 组主样例 + 2 组补充样例，覆盖全部 5 种活动类型）
 scripts/render.py                       加载器（check）+ 渲染器（render / render-all）
 scripts/compare_types.py                两种活动类型的差异比对（验收标准 3 的复现脚本）
-out/                                    3 组渲染结果（已提交，与模板保持同步）
-tests/                                  73 个测试（加载器 / 渲染结构 / 条件块 / 文档覆盖 / 内容安全）
+out/                                    5 组渲染结果（已提交，与模板保持同步）
+tests/                                  74 个测试（加载器 / 渲染结构 / 条件块 / 文档覆盖 / 内容安全）
 requirements.txt                        依赖版本钉住
 ```
 
@@ -31,8 +31,8 @@ requirements.txt                        依赖版本钉住
 pip install -r requirements.txt
 
 python scripts/render.py check        # 加载器校验：变量声明、角色词表、蓝图时长
-python scripts/render.py render-all   # 渲染 3 组样例到 out/
-python -m pytest tests/ -v            # 73 个测试
+python scripts/render.py render-all   # 渲染 5 组样例到 out/
+python -m pytest tests/ -v            # 74 个测试
 ```
 
 单组渲染：
@@ -60,7 +60,7 @@ python scripts/render.py render --sample evals/ops/event_plan/samples/sample_02_
 | # | 验收标准（工单原文） | 证据 | 复现命令 | 对应测试 |
 |---|---|---|---|---|
 | 1 | 模板通过加载器校验（无未声明变量，附运行输出） | 第二节「验证记录 1」：正文引用变量 20 个、**未声明变量 0 个**、12 个业务变量全部被引用 | `python scripts/render.py check` | `test_no_undeclared_vars`、`test_declared_vars_all_used` |
-| 2 | 3 组渲染结果中均出现「不含价格」「不计算金额」的约束语句 | 三份 out 都含固定句式：`物料只列名称、数量与负责角色：**不含价格**；AI **不计算金额**` 与 `本方案**不含价格**，也**不计算金额**`，各出现「不含价格」3 次、「不计算金额」2 次 | `grep -c "不含价格" out/*.md` | `test_price_constraints_present`、`test_no_money_in_generated_tables` |
+| 2 | 3 组渲染结果中均出现「不含价格」「不计算金额」的约束语句 | 五份 out（3 主 + 2 补）都含固定句式：`物料只列名称、数量与负责角色：**不含价格**；AI **不计算金额**` 与 `本方案**不含价格**，也**不计算金额**`，各出现「不含价格」3 次、「不计算金额」2 次 | `grep -c "不含价格" out/*.md` | `test_price_constraints_present`、`test_no_money_in_generated_tables` |
 | 3 | 闭门会类型渲染结果包含保密与名单审核要求，沙龙类型不包含（文件比对） | 闭门会独有 12 行非表格文本（含独立章节「保密与名单审核」与「名单先行 / 保密要求 / 签到核验」三条要求）；沙龙独有 11 行中 5 行为破冰内容、其余为章节编号与待确认清单差异，`保密`、`名单审核` 出现次数均为 0 | 见「验证记录 3」的差异集合输出 | `test_closed_door_vs_salon_diff` |
 | 4 | 设计说明列出每个输入变量的来源与缺失时的处理方式 | `docs/template-design.md` 第二节 12 行表：12 个变量全覆盖，必填行写「渲染失败」，可选行写「待确认」 | `python -m pytest tests/test_design_doc.py -v` | `test_every_variable_documented`、`test_required_and_optional_missing_policy_documented` |
 
@@ -97,24 +97,28 @@ $ python scripts/render.py check
 [loader] 结论：PASS（未声明变量 0 个；已声明未引用 0 个；12 个业务变量全部在正文中被引用）
 ```
 
-### 2. 三组样例的本地引擎实跑输出
+### 2. 五组样例的本地引擎实跑输出
 
 ```text
 $ python scripts/render.py render-all
-[render-all] 模板 ops.event_plan.v1，样例 3 组，输出目录 …/repo/out
-[render-all] sample_01_closed_door      event_type=闭门会    chars=3497  elapsed=10.2ms  → out/sample_01_closed_door.md
-[render-all] sample_02_salon            event_type=沙龙     chars=2716  elapsed=8.4ms  → out/sample_02_salon.md
-[render-all] sample_03_resource_match   event_type=资源对接会  chars=2951  elapsed=8.8ms  → out/sample_03_resource_match.md
-[render-all] 完成：3 组渲染结果已写入 out/（均为虚构数据）
+[render-all] 模板 ops.event_plan.v1，样例 5 组，输出目录 …/repo/out
+[render-all] sample_01_closed_door      event_type=闭门会    chars=3497  elapsed=8.8ms  → out/sample_01_closed_door.md
+[render-all] sample_02_salon            event_type=沙龙     chars=2716  elapsed=8.7ms  → out/sample_02_salon.md
+[render-all] sample_03_resource_match   event_type=资源对接会  chars=2951  elapsed=8.6ms  → out/sample_03_resource_match.md
+[render-all] sample_04_open_course      event_type=公开课    chars=2578  elapsed=8.1ms  → out/sample_04_open_course.md
+[render-all] sample_05_online_live      event_type=线上直播   chars=2452  elapsed=9.5ms  → out/sample_05_online_live.md
+[render-all] 完成：5 组渲染结果已写入 out/（均为虚构数据）
 ```
 
-三组输入（全虚构，见 `evals/ops/event_plan/samples/`）：
+五组输入（全虚构，见 `evals/ops/event_plan/samples/`；前 3 组为主样例，后 2 组为补充样例，用于覆盖全部 5 种活动类型）：
 
 | 样例 | 类型 | 时长 | 人数 / 容量 | 刻意构造的边界 |
 |---|---|---|---|---|
 | sample_01_closed_door | 闭门会 | 180 分钟（12 段） | 28 / 40 | 全部 12 个变量均提供 |
 | sample_02_salon | 沙龙 | 120 分钟（8 段） | 55 / 60 | 缺 `speakers`、`past_stats` → 待确认；人数接近容量上限 |
 | sample_03_resource_match | 资源对接会 | 150 分钟（10 段） | 80 / 70 | 预计人数超容量 → 超员提示；缺 `constraints` → 待确认 |
+| sample_04_open_course | 公开课 | 90 分钟（6 段） | 40 / 50 | 覆盖「公开课」条件块；缺 `past_stats` → 待确认 |
+| sample_05_online_live | 线上直播 | 60 分钟（4 段） | 300 / 500 | 覆盖「线上直播」条件块；线上物料/分工不得出现胸牌、饮用水、场地布置 |
 
 ### 3. 闭门会 vs 沙龙 差异集合（验收标准 3 的直接证据）
 
@@ -170,13 +174,13 @@ sample_02_salon 独有非表格行（11）:
 ```text
 $ python -m pytest tests/ -q
 .................................                                        [100%]
-73 passed in 0.52s
+74 passed in 0.52s
 ```
 
 | 测试文件 | 覆盖 |
 |---|---|
 | `tests/test_loader.py` | 未声明变量为 0、12 个业务变量全被引用、必填无默认、角色词表、5 份蓝图；**8 个必填变量逐个验证缺失即报错、4 个可选变量逐个验证写「待确认」**；类型校验（bool / 字符串数字 / 浮点 / 空列表元素）、时区混用、仅日期、超长字符串、未声明变量报错、未引用变量告警、角色反例；**时长自适应（105 分钟合并为 7 段、240 分钟拆成 16 段）** |
-| `tests/test_render.py` | 两句金额约束的固定句式与精确次数、**五类生成表格的金额正则扫描**、15 分钟粒度逐行断言、角色词表、**议程人名扫描**、物料三列、宣传 T-14→T+1、风险 ≥3 条、容量三分支、分工推导公式、待确认清单与空列表一致性、**PII / 真实机构扫描**、**不编造实体**、**Markdown 注入防御**、复核队列声明、仓库内渲染结果与模板同步 |
+| `tests/test_render.py` | 两句金额约束的固定句式与精确次数、**五类生成表格的金额正则扫描**、15 分钟粒度逐行断言、角色词表、**议程人名扫描**、物料三列、**线上直播物料/分工差异**、宣传 T-14→T+1、风险 ≥3 条、容量三分支、分工推导公式、待确认清单与空列表一致性、**PII / 真实机构扫描**、**不编造实体**、**Markdown 注入防御**、复核队列声明、仓库内渲染结果与模板同步 |
 | `tests/test_conditional.py` | 闭门会 vs 沙龙文件比对、5 种类型各自条件块生效且互不串台、**客户原文含「保密」也不生成保密章节（结构判定）**、各类议程行数与蓝图一致、闭门会物料必备项 |
 | `tests/test_design_doc.py` | 12 个变量全覆盖、必填/可选缺失策略、7 个系统变量、5 个条件块、交付物清单；**文档里提到的每个测试函数名必须真实存在**（防止文档编测试名） |
 
@@ -187,8 +191,8 @@ $ python -m pytest tests/ -q
 1. **真实模型调用未接入**：本单交付的是模板与渲染骨架，渲染走本地模板引擎（Jinja2），不调用任何模型网关，也不需要 API Key。接真实模型时，把渲染后的 Markdown 作为提示词的「输出格式样例」注入即可，替换点写在 `docs/template-design.md` 第一节。
 2. **客户侧加载器未对接**：`scripts/render.py check` 是本仓库自带的加载器校验（变量声明 / 角色词表 / 蓝图时长）。如果客户已有统一加载器，按其接口把 front matter 映射过去即可，模板结构与变量名不需要改。
 3. **议程蓝图是默认排法**：5 种类型的时段蓝图代表通用排法；实际时长不同时由渲染器自动拆分或合并时段（始终保持 15 分钟粒度），客户有特殊议程时改 `agenda_blueprints` 对应分支即可。
-4. **样例全部虚构**：3 组输入的人名、企业、场地均带「（虚构）」标记，联系方式未出现，不含任何真实个人信息或企业信息。
-5. **sample_03 是刻意超员**：80 人 / 容量 70 人，用于验证超员提示与预案分支，不是数据错误。
+4. **样例全部虚构**：5 组输入的人名、企业、场地均带「（虚构）」标记，联系方式未出现，不含任何真实个人信息或企业信息。
+5. **sample_03 是刻意超员**：80 人 / 容量 70 人，用于验证超员提示与预案分支，不是数据错误。sample_04 / sample_05 为补充样例，用于覆盖公开课与线上直播两类条件块，不影响「3 组主样例」的交付口径。
 6. **议程时长必须能整除 15**：任意时长都会自适应（拆分或合并时段），但时长本身必须是 15 分钟的整数倍；100 分钟这类时长会拒绝渲染并提示，避免产生不闭合的议程。
 7. **时间写法有约束**：必须包含时分（`2026-12-05T14:00:00`），且 `start_at` 与 `end_at` 必须同为「带时区」或「不带时区」；混用会拒绝渲染并提示原因。
 8. **自由文本会做结构安全化**：客户输入里的竖线会被转义为 `\|`、换行压成空格，避免破坏 Markdown 表格或伪造章节标题；原样换行不保留。

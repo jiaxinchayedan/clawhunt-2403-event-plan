@@ -83,7 +83,7 @@ def _inputs(sample_id: str = "sample_01_closed_door") -> dict:
 
 def test_price_constraints_present(rendered):
     """验收标准 2：3 组渲染结果均出现两句固定约束（按固定句式断言，不只数关键词）。"""
-    assert len(rendered) == 3
+    assert len(rendered) == 5  # 3 组主样例 + 2 组补充样例，覆盖全部 5 种活动类型
     for sample_id, (text, _) in rendered.items():
         assert "物料只列名称、数量与负责角色：**不含价格**；AI **不计算金额**" in text, sample_id
         assert "本方案**不含价格**，也**不计算金额**" in text, sample_id
@@ -261,3 +261,11 @@ def test_committed_outputs_up_to_date(rendered):
         assert path.exists(), path
         committed = path.read_text(encoding="utf-8").replace("\r\n", "\n")
         assert committed == text, f"{sample_id} 渲染结果与仓库内文件不一致，请重跑 render-all"
+
+def test_online_live_uses_online_materials_and_duties(rendered):
+    """线上直播不得出现胸牌、饮用水、场地布置等线下物料/分工。"""
+    text, _ = rendered["sample_05_online_live"]
+    assert "胸牌" not in text
+    assert "饮用水" not in text
+    assert "场地布置" not in text
+    assert "主备推流设备" in text and "本地录制存储" in text

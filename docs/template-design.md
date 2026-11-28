@@ -64,7 +64,7 @@
 | 沙龙 | `event_type == "沙龙"` | 「轻社交破冰」侧重点：自我介绍、兴趣标签分组、座位混排、打断推销式发言、风险追加「现场冷场」 | 不含任何保密要求；物料含兴趣标签贴纸与问题卡片 |
 | 公开课 | `event_type == "公开课"` | 「学习成果验收」侧重点：随堂练习、分层教学、成果展示、风险追加「进度落后」 | 议程以「讲授 + 练习」成对出现；物料含分级答题卡与练习册 |
 | 资源对接会 | `event_type == "资源对接会"` | 「一对一轮转对接」侧重点：15 分钟一轮轮转、需求前置、对接记录卡只记意向不记报价、风险追加「轮转错位」 | 唯一以轮转洽谈占满议程的类型；物料含对接地图、记录卡与计时铃 |
-| 线上直播 | `event_type == "线上直播"` | 「直播连麦与弹幕运营」侧重点：连麦排期、弹幕收集、主备推流、风险追加「推流中断」、宣传追加推流测试 | 唯一含推流设备与录制存储的类型；议程仅 4 段（60 分钟） |
+| 线上直播 | `event_type == "线上直播"` | 「直播连麦与弹幕运营」侧重点：连麦排期、弹幕收集、主备推流、风险追加「推流中断」、宣传追加推流测试；物料改为推流设备 / 录制存储 / 连麦清单，分工改为弹幕运营与推流保障 | 唯一不含胸牌、饮用水、场地布置等线下物料的类型；议程标准蓝图 4 段（60 分钟） |
 
 **闭门会与沙龙的比对结论**（验收标准 3 的直接依据）
 
@@ -125,7 +125,7 @@
 |---|---|
 | 模板文件 v1 | `prompts/ops/event_plan/v1.md` |
 | 5 种活动类型条件块说明 | 本文第四节 |
-| 3 组虚构输入渲染结果 | `out/sample_01_closed_door.md`、`out/sample_02_salon.md`、`out/sample_03_resource_match.md` |
+| 3 组主样例 + 2 组补充样例的渲染结果（覆盖 5 种活动类型） | `out/sample_01_closed_door.md`、`out/sample_02_salon.md`、`out/sample_03_resource_match.md`、`out/sample_04_open_course.md`、`out/sample_05_online_live.md` |
 | 设计说明（本文） | `docs/template-design.md` |
 | 加载器与渲染器 | `scripts/render.py` |
 | 测试 | `tests/test_loader.py`、`tests/test_render.py`、`tests/test_conditional.py`、`tests/test_design_doc.py` |

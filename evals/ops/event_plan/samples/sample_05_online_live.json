@@ -1,0 +1,19 @@
+{
+  "sample_id": "sample_05_online_live",
+  "note": "全虚构数据；补充样例，用于覆盖「线上直播」条件块与线上物料/分工差异。",
+  "inputs": {
+    "event_title": "会员空间年度趋势直播（虚构）",
+    "event_type": "线上直播",
+    "goal": "品牌曝光",
+    "target_audience": "会员企业创始人及市场负责人",
+    "expected_attendees": 300,
+    "start_at": "2026-12-27T20:00:00",
+    "end_at": "2026-12-27T21:00:00",
+    "venue_name": "线上直播间（虚构平台账号）",
+    "capacity": 500,
+    "speakers": [
+      "许某某（虚构）"
+    ],
+    "past_stats": "往期 6 场，平均在线时长 42 分钟，平均互动 180 条（客户提供，虚构）"
+  }
+}

@@ -303,25 +303,53 @@ def build_agenda(meta: dict[str, Any], event_type: str,
     return rows, total
 
 
-def build_staffing(n: int, speakers: list[str] | None) -> list[dict]:
-    duties = {
-        "主持": "串场、控时、收束，按议程逐段推进",
-        "签到": "名单核验、发放胸牌与资料、统计到场",
-        "嘉宾对接": "嘉宾接待、试音或试讲、议程衔接",
-        "宣传": "预告与回顾、现场图文、渠道排期",
-        "场务": "场地布置、物料摆放、动线与应急引导",
-    }
-    counts = {
-        "主持": "1",
-        "签到": str(max(1, math.ceil(n / 60))),
-        "嘉宾对接": "1" if speakers else PENDING,
-        "宣传": "1",
-        "场务": str(max(1, math.ceil(n / 80))),
-    }
+def build_staffing(n: int, speakers: list[str] | None, event_type: str = "闭门会") -> list[dict]:
+    if event_type == "线上直播":
+        duties = {
+            "主持": "串场、控时、连麦交接与答疑",
+            "签到": "直播间入场与报名核验、秩序维护",
+            "嘉宾对接": "连麦彩排、设备检查、上麦提醒",
+            "宣传": "弹幕运营、预告与回顾、渠道排期",
+            "场务": "推流与备用线路、录制与存档",
+        }
+    else:
+        duties = {
+            "主持": "串场、控时、收束，按议程逐段推进",
+            "签到": "名单核验、发放胸牌与资料、统计到场",
+            "嘉宾对接": "嘉宾接待、试音或试讲、议程衔接",
+            "宣传": "预告与回顾、现场图文、渠道排期",
+            "场务": "场地布置、物料摆放、动线与应急引导",
+        }
+    if event_type == "线上直播":
+        counts = {
+            "主持": "1",
+            "签到": "1",          # 直播间入场与报名核验
+            "嘉宾对接": "1" if speakers else PENDING,
+            "宣传": "2",          # 弹幕运营 + 渠道预告
+            "场务": "1",          # 推流与设备保障
+        }
+    else:
+        counts = {
+            "主持": "1",
+            "签到": str(max(1, math.ceil(n / 60))),
+            "嘉宾对接": "1" if speakers else PENDING,
+            "宣传": "1",
+            "场务": str(max(1, math.ceil(n / 80))),
+        }
     return [{"role": r, "duty": duties[r], "count": counts[r]} for r in duties]
 
 
 def build_materials(event_type: str, n: int, speakers: list[str] | None) -> list[dict]:
+    if event_type == "线上直播":
+        rows = [
+            {"name": "主备推流设备", "qty": "各 1 套", "role": "场务"},
+            {"name": "本地录制存储", "qty": "1 套", "role": "场务"},
+            {"name": "连麦测试清单", "qty": "1 份", "role": "宣传"},
+            {"name": "提词卡与流程单", "qty": "1 份", "role": "主持"},
+        ]
+        if speakers:
+            rows.append({"name": "嘉宾连麦彩排记录", "qty": f"{len(speakers)} 份", "role": "嘉宾对接"})
+        return rows
     rows = [
         {"name": "签到表与笔", "qty": "1 套", "role": "签到"},
         {"name": "胸牌与挂绳", "qty": f"{n} 份", "role": "签到"},
@@ -346,11 +374,7 @@ def build_materials(event_type: str, n: int, speakers: list[str] | None) -> list
             {"name": "对接记录卡", "qty": f"{max(1, n // 2)} 份", "role": "嘉宾对接"},
             {"name": "轮转计时铃", "qty": "1 个", "role": "场务"},
         ],
-        "线上直播": [
-            {"name": "主备推流设备", "qty": "各 1 套", "role": "场务"},
-            {"name": "连麦测试清单", "qty": "1 份", "role": "宣传"},
-            {"name": "本地录制存储", "qty": "1 套", "role": "场务"},
-        ],
+        "线上直播": [],
     }[event_type]
     rows.extend(extra)
     if speakers:
@@ -440,7 +464,7 @@ def build_context(meta: dict[str, Any], inputs: dict[str, Any]) -> dict[str, Any
         "duration_minutes": total,
         "slot_count": len(agenda),
         "agenda": agenda,
-        "staffing": build_staffing(attendees, ctx.get("speakers")),
+        "staffing": build_staffing(attendees, ctx.get("speakers"), event_type),
         "materials": build_materials(event_type, attendees, ctx.get("speakers")),
         "pending_fields": pending,
         "capacity_note": capacity_note,
@@ -528,7 +552,7 @@ def cmd_render_all() -> int:
             f"[render-all] {payload['sample_id']:<26} event_type={payload['inputs']['event_type']:<6} "
             f"chars={len(text):<5} elapsed={cost:.1f}ms  → {target.relative_to(ROOT).as_posix()}"
         )
-    print("[render-all] 完成：3 组渲染结果已写入 out/（均为虚构数据）")
+    print(f"[render-all] 完成：{len(samples)} 组渲染结果已写入 out/（均为虚构数据）")
     return 0
 
 

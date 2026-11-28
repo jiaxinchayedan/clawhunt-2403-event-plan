@@ -1,0 +1,19 @@
+{
+  "sample_id": "sample_04_open_course",
+  "note": "全虚构数据；补充样例，用于覆盖「公开课」条件块。",
+  "inputs": {
+    "event_title": "会员企业 AI 工具实操公开课（虚构）",
+    "event_type": "公开课",
+    "goal": "获客",
+    "target_audience": "中小企业运营与行政负责人，20–200 人规模，零基础",
+    "expected_attendees": 40,
+    "start_at": "2026-12-20T14:00:00",
+    "end_at": "2026-12-20T15:30:00",
+    "venue_name": "厦门示例人才中心 5 层培训室（虚构场地）",
+    "capacity": 50,
+    "speakers": [
+      "黄某某（虚构）"
+    ],
+    "constraints": "场地与投影由人才中心提供，不涉及费用；课程资料课后统一发放"
+  }
+}
