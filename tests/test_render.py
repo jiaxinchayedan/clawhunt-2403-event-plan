@@ -278,3 +278,17 @@ def test_render_log_present():
     for sample_id in ["sample_01_closed_door", "sample_05_online_live"]:
         assert sample_id in text
     assert "完成：5 组渲染结果" in text
+
+def test_online_live_promo_and_risk_are_online_specific(rendered):
+    """线上直播的宣传与风险话术必须是线上口径，不能沿用「场地/交通/备用区/入口」。"""
+    text, _ = rendered["sample_05_online_live"]
+    promo = "\n".join(_section(text, "宣传节奏"))
+    assert "开播提醒" in promo and "观看链接" in promo
+    assert "交通" not in promo
+    offline = "\n".join(_section(rendered["sample_01_closed_door"][0], "宣传节奏"))
+    assert "交通" in offline  # 线下仍保留行前通知
+
+    risks = {r[0]: r for r in _table_rows(_section(text, "风险预案"))}
+    assert "推流" in risks["超员"][2]
+    assert "备用区" not in risks["超员"][2] and "入口" not in risks["超员"][2]
+    assert "连线测试" in risks["嘉宾迟到"][1]
